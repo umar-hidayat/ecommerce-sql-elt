@@ -20,8 +20,8 @@ WITH cleaned AS (
                     THEN TO_TIMESTAMP(TRIM(invoice_date), 'MM/DD/YY HH24:MI')
                 WHEN invoice_date LIKE '%.%'
                     THEN TO_TIMESTAMP(TRIM(invoice_date), 'DD.MM.YYYY HH24:MI:SS')
-                END
-         ) AS invoice_timestamp,
+            END
+        )::TIMESTAMP AS invoice_timestamp,
             price::NUMERIC(10, 2) AS price,
             NULLIF(TRIM(customer_id), '') AS customer_id,
             TRIM(country) AS country,
@@ -64,11 +64,28 @@ SELECT
 FROM deduplicated
 WHERE rn = 1;
 
--- Sanity check: verify final row count and date range
-SELECT
-    COUNT(*) AS total_stg_rows,
-    COUNT(*) FILTER (WHERE is_cancelled) AS cancelled_rows,
-    COUNT(*) FILTER (WHERE customer_id IS NULL) AS guest_rows,
-    MIN(invoice_timestamp) AS min_date,
-    MAX(invoice_timestamp) AS max_date
-FROM stg_orders;
+-- Hard-fail sanity check: ensure staging is populated and timestamps are valid
+DO $$
+DECLARE
+    v_total      BIGINT;
+    v_null_ts    BIGINT;
+    v_cancelled  BIGINT;
+    v_guest      BIGINT;
+BEGIN
+    SELECT
+        COUNT(*),
+        COUNT(*) FILTER (WHERE invoice_timestamp IS NULL),
+        COUNT(*) FILTER (WHERE is_cancelled),
+        COUNT(*) FILTER (WHERE customer_id IS NULL)
+    INTO v_total, v_null_ts, v_cancelled, v_guest
+    FROM stg_orders;
+
+    IF v_total = 0 THEN
+        RAISE EXCEPTION 'FAIL: stg_orders is empty.';
+    END IF;
+    IF v_null_ts > 0 THEN
+        RAISE EXCEPTION 'FAIL: stg_orders has % rows with NULL invoice_timestamp.', v_null_ts;
+    END IF;
+
+    RAISE NOTICE 'PASS: stg_orders=% rows (cancelled=%, guest=%).', v_total, v_cancelled, v_guest;
+END $$;

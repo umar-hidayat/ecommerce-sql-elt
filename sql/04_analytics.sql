@@ -35,7 +35,7 @@ SELECT
 FROM monthly_sales
 ORDER BY year, month;
 
--- 2. Top 10 Products by Gross & Net Revenue
+-- 2. Top 10 Products by Gross & Net Revenue (excluding non-product fees/postage)
 SELECT
     p.stock_code,
     p.description,
@@ -44,6 +44,7 @@ SELECT
     SUM(f.line_total)                                   AS net_revenue
 FROM fact_sales f
 JOIN dim_products p ON f.stock_code = p.stock_code
+WHERE p.is_product = TRUE
 GROUP BY p.stock_code, p.description
 ORDER BY net_revenue DESC
 FETCH NEXT 10 ROWS ONLY;

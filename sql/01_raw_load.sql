@@ -20,5 +20,14 @@ CREATE TABLE raw_orders (
 \copy raw_orders FROM 'data/retail_2009_2010.csv' WITH (FORMAT csv, HEADER true, DELIMITER ',');
 \copy raw_orders FROM 'data/retail_2010_2011.csv' WITH (FORMAT csv, HEADER true, DELIMITER ',');
 
--- Sanity check: verify total ingested rows
-SELECT COUNT(*) AS total_raw_rows FROM raw_orders;
+-- Hard-fail sanity check: stop pipeline if raw ingestion is empty
+DO $$
+DECLARE
+    v_row_count BIGINT;
+BEGIN
+    SELECT COUNT(*) INTO v_row_count FROM raw_orders;
+    IF v_row_count = 0 THEN
+        RAISE EXCEPTION 'FAIL: raw_orders is empty after \\copy load.';
+    END IF;
+    RAISE NOTICE 'PASS: raw_orders loaded % rows.', v_row_count;
+END $$;

@@ -27,13 +27,20 @@ ORDER BY customer_id, invoice_timestamp DESC;
 -- 2. Dimension Products (latest non-null description per stock_code)
 CREATE TABLE dim_products (
     stock_code   TEXT PRIMARY KEY,
-    description  TEXT
+    description  TEXT,
+    is_product   BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-INSERT INTO dim_products (stock_code, description)
+INSERT INTO dim_products (stock_code, description, is_product)
 SELECT DISTINCT ON (stock_code)
     stock_code,
-    COALESCE(description, 'Unknown')
+    COALESCE(description, 'Unknown'),
+    CASE
+        WHEN UPPER(stock_code) IN ('POST', 'DOT', 'M', 'BANK CHARGES', 'D', 'C2', 'CRUK', 'AMAZONFEE')
+             OR UPPER(stock_code) LIKE 'TEST%'
+            THEN FALSE
+        ELSE TRUE
+    END AS is_product
 FROM stg_orders
 ORDER BY stock_code, (description IS NULL), invoice_timestamp DESC;
 
@@ -77,7 +84,7 @@ CREATE TABLE fact_sales (
     customer_id        TEXT REFERENCES dim_customers(customer_id),
     stock_code         TEXT NOT NULL REFERENCES dim_products(stock_code),
     country            TEXT NOT NULL,
-    invoice_timestamp  TIMESTAMPTZ NOT NULL,
+    invoice_timestamp  TIMESTAMP NOT NULL,
     quantity           INT NOT NULL,
     unit_price         NUMERIC(10, 2) NOT NULL,
     line_total         NUMERIC(12, 2) NOT NULL,
@@ -109,11 +116,29 @@ SELECT
     is_cancelled
 FROM stg_orders;
 
--- Sanity check: verify row counts across Star Schema tables
-SELECT 'dim_customers' AS table_name, COUNT(*) AS row_count FROM dim_customers
-UNION ALL
-SELECT 'dim_products', COUNT(*) FROM dim_products
-UNION ALL
-SELECT 'dim_date', COUNT(*) FROM dim_date
-UNION ALL
-SELECT 'fact_sales', COUNT(*) FROM fact_sales;
+-- Hard-fail sanity check: verify row counts and reconciliation with stg_orders
+DO $$
+DECLARE
+    v_stg_cnt  BIGINT;
+    v_fact_cnt BIGINT;
+    v_cust_cnt BIGINT;
+    v_prod_cnt BIGINT;
+    v_date_cnt BIGINT;
+BEGIN
+    SELECT COUNT(*) INTO v_stg_cnt FROM stg_orders;
+    SELECT COUNT(*) INTO v_fact_cnt FROM fact_sales;
+    SELECT COUNT(*) INTO v_cust_cnt FROM dim_customers;
+    SELECT COUNT(*) INTO v_prod_cnt FROM dim_products;
+    SELECT COUNT(*) INTO v_date_cnt FROM dim_date;
+
+    IF v_fact_cnt = 0 OR v_fact_cnt <> v_stg_cnt THEN
+        RAISE EXCEPTION 'FAIL: Row mismatch (stg_orders=%, fact_sales=%).', v_stg_cnt, v_fact_cnt;
+    END IF;
+    IF v_cust_cnt = 0 OR v_prod_cnt = 0 OR v_date_cnt = 0 THEN
+        RAISE EXCEPTION 'FAIL: Empty dimension table (customers=%, products=%, date=%).',
+            v_cust_cnt, v_prod_cnt, v_date_cnt;
+    END IF;
+
+    RAISE NOTICE 'PASS: fact_sales=% | customers=% | products=% | dates=%',
+        v_fact_cnt, v_cust_cnt, v_prod_cnt, v_date_cnt;
+END $$;
