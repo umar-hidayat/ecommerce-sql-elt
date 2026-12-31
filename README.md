@@ -159,7 +159,7 @@ createdb ecommerce_elt
 ```
 
 
-s2. Download the original Excel file (`online_retail_II.xlsx`) from the UCI link below, export each sheet (`Year 2009-2010` and `Year 2010-2011`) to CSV, and save them inside `data/` as `retail_2009_2010.csv` and `retail_2010_2011.csv`. Dates must be exported as `MM/DD/YY HH:MM` (2009–2010) and `DD.MM.YYYY HH:MM:SS` (2010–2011); other formats are not parsed.
+2. Download the original Excel file (`online_retail_II.xlsx`) from the UCI link below, export each sheet (`Year 2009-2010` and `Year 2010-2011`) to CSV, and save them inside `data/` as `retail_2009_2010.csv` and `retail_2010_2011.csv`. Dates must be exported as `MM/DD/YY HH:MM` (2009–2010) and `DD.MM.YYYY HH:MM:SS` (2010–2011); other formats are not parsed.
 3. **Run from the repository root** to execute the pipeline scripts in order:
 ```bash
 psql -v ON_ERROR_STOP=1 -d ecommerce_elt -f sql/01_raw_load.sql
